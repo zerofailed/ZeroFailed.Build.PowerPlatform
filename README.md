@@ -5,19 +5,19 @@
 
 A [ZeroFailed](https://github.com/zerofailed/ZeroFailed) extension that provides build features for Microsoft Power Platform and Dataverse solutions.
 
-> **Status:** under development. The extension has no features yet, and no version has been released.
+> **Status:** under development. So far, the extension only makes sure that the Power Platform CLI is available. The project hasn't released a version yet.
 
 ## Overview
 
 | Component Type | Included | Notes |
 | -------------- | -------- | ----- |
-| Tasks          | planned  | |
-| Functions      | planned  | |
+| Tasks          | yes      | |
+| Functions      | planned  | Only private helper functions so far |
 | Processes      | no       | Designed to be compatible with the default process provided by the [ZeroFailed.Build.Common](https://github.com/zerofailed/ZeroFailed.Build.Common) extension |
 
 For more information about the different component types, please refer to the [ZeroFailed documentation](https://github.com/zerofailed/ZeroFailed/blob/main/README.md#extensions).
 
-The planned feature groups are listed below. Each one will be documented on the [HELP page](./HELP.md) as it is added.
+This extension will provide the following feature groups. The [HELP page](./HELP.md) documents each group when it arrives.
 
 - Exporting a solution from a development environment and unpacking it into source control
 - Packing a solution from source, unmanaged or managed
@@ -25,14 +25,14 @@ The planned feature groups are listed below. Each one will be documented on the 
 - Running the Solution Checker, with configurable thresholds
 - Packaging the solution and its deployment settings template as build artefacts
 
-These run as part of the build process provided by [ZeroFailed.Build.Common](https://github.com/zerofailed/ZeroFailed.Build.Common). Use them together with [ZeroFailed.Deploy.PowerPlatform](https://github.com/zerofailed/ZeroFailed.Deploy.PowerPlatform), which deploys the artefacts this extension produces.
+These features run as part of the build process from [ZeroFailed.Build.Common](https://github.com/zerofailed/ZeroFailed.Build.Common). [ZeroFailed.Deploy.PowerPlatform](https://github.com/zerofailed/ZeroFailed.Deploy.PowerPlatform) deploys the artefacts that this extension produces.
 
 ## Pre-requisites
 
 Using the features in this extension requires:
 
 - PowerShell 7.4 or later
-- The [Power Platform CLI](https://learn.microsoft.com/power-platform/developer/cli/introduction) (`pac`)
+- The [Power Platform CLI](https://learn.microsoft.com/power-platform/developer/cli/introduction) (`pac`), version 2.16.1 or later. The build installs it as a .NET global tool when it's missing, which needs the .NET SDK.
 
 ## Building this extension
 
