@@ -5,14 +5,14 @@
 
 A [ZeroFailed](https://github.com/zerofailed/ZeroFailed) extension that provides build features for Microsoft Power Platform and Dataverse solutions.
 
-> **Status:** under development. So far, the extension only makes sure that the Power Platform CLI is available. The project hasn't released a version yet.
+> **Status:** under development. So far, the extension makes sure that the Power Platform CLI is available, and sets solution versions from the build version. The project hasn't released a version yet.
 
 ## Overview
 
 | Component Type | Included | Notes |
 | -------------- | -------- | ----- |
 | Tasks          | yes      | |
-| Functions      | planned  | Only private helper functions so far |
+| Functions      | yes      | |
 | Processes      | no       | Designed to be compatible with the default process provided by the [ZeroFailed.Build.Common](https://github.com/zerofailed/ZeroFailed.Build.Common) extension |
 
 For more information about the different component types, please refer to the [ZeroFailed documentation](https://github.com/zerofailed/ZeroFailed/blob/main/README.md#extensions).
@@ -21,7 +21,7 @@ This extension will provide the following feature groups. The [HELP page](./HELP
 
 - Exporting a solution from a development environment and unpacking it into source control
 - Packing a solution from source, unmanaged or managed
-- Stamping the solution version from the build version
+- Setting the solution version from the build version
 - Running the Solution Checker, with configurable thresholds
 - Packaging the solution and its deployment settings template as build artefacts
 
