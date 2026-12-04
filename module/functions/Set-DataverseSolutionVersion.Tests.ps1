@@ -84,6 +84,46 @@ Describe 'Set-DataverseSolutionVersion' {
         }
     }
 
+    Context 'When the file is not in the shape that pac creates' {
+        It 'should not add an XML declaration, or change quotes and entities' {
+            $path = Join-Path $TestDrive 'Solution.xml'
+            $original = "<ImportExportXml version='9.2'>`n  <SolutionManifest>`n    <UniqueName>A&apos;B</UniqueName>`n    <Version>1.0</Version>`n  </SolutionManifest>`n</ImportExportXml>"
+            [IO.File]::WriteAllText($path, $original)
+
+            Set-DataverseSolutionVersion -Path $path -Version '1.2.3.45'
+
+            [IO.File]::ReadAllText($path) | Should -BeExactly $original.Replace('<Version>1.0</Version>', '<Version>1.2.3.45</Version>')
+        }
+
+        It 'should throw, and leave the file unchanged, when a comment before the Version element looks like it' {
+            $path = Join-Path $TestDrive 'Solution.xml'
+            $original = '<ImportExportXml><SolutionManifest><!-- was <Version>1.0</Version> --><Version>1.0</Version></SolutionManifest></ImportExportXml>'
+            [IO.File]::WriteAllText($path, $original)
+
+            { Set-DataverseSolutionVersion -Path $path -Version '1.2.3.45' } | Should -Throw "*Text before the element, such as a comment, looks like the element*"
+            [IO.File]::ReadAllText($path) | Should -BeExactly $original
+        }
+
+        It 'should throw, and leave the file unchanged, when the file is UTF-16' {
+            $path = Join-Path $TestDrive 'Solution.xml'
+            $original = '<?xml version="1.0" encoding="utf-16"?><ImportExportXml><SolutionManifest><Version>1.0</Version></SolutionManifest></ImportExportXml>'
+            [IO.File]::WriteAllText($path, $original, [Text.UnicodeEncoding]::new($false, $true))
+            $originalBytes = [IO.File]::ReadAllBytes($path)
+
+            { Set-DataverseSolutionVersion -Path $path -Version '1.2.3.45' } | Should -Throw "*isn't UTF-8*"
+            [IO.File]::ReadAllBytes($path) | Should -Be $originalBytes
+        }
+
+        It 'should throw, and leave the file unchanged, when the Version element is empty' {
+            $path = Join-Path $TestDrive 'Solution.xml'
+            $original = '<ImportExportXml><SolutionManifest><Version /></SolutionManifest></ImportExportXml>'
+            [IO.File]::WriteAllText($path, $original)
+
+            { Set-DataverseSolutionVersion -Path $path -Version '1.2.3.45' } | Should -Throw "*Couldn't find the text of the 'SolutionManifest/Version' element*"
+            [IO.File]::ReadAllText($path) | Should -BeExactly $original
+        }
+    }
+
     Context 'When the file has no Version element' {
         It 'should throw, and leave the file unchanged' {
             $path = New-SolutionXml

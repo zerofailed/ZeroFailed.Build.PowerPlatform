@@ -11,6 +11,7 @@ BeforeAll {
     # sut
     . $PSCommandPath.Replace('.Tests.ps1', '.ps1')
     . (Join-Path $PSScriptRoot '_resolveSolutionXmlPath.ps1')
+    . (Join-Path $PSScriptRoot '_getSolutionPackFolder.ps1')
     . (Join-Path $PSScriptRoot '_invokePac.ps1')
 
     # Creates an unpacked solution, with the 'Managed' value that records how it was unpacked

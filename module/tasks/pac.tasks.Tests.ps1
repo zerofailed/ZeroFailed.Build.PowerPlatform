@@ -78,6 +78,30 @@ Describe 'ensurePacCli' {
             { & $taskAction } | Should -Not -Throw
         }
 
+        It 'should succeed when it is the minimum version, written with four parts' {
+            $PacCliMinimumVersion = '2.16.1.0'
+
+            { & $taskAction } | Should -Not -Throw
+        }
+
+        It 'should warn when it is not the version in PacCliVersion' {
+            Mock Write-Warning {}
+            $PacCliVersion = '2.17.0'
+
+            & $taskAction
+
+            Should -Invoke Write-Warning -Exactly -Times 1 -ParameterFilter { $Message -like "*version 2.16.1, but 'PacCliVersion' is 2.17.0*" }
+        }
+
+        It 'should not warn when it is the version in PacCliVersion' {
+            Mock Write-Warning {}
+            $PacCliVersion = '2.16.1'
+
+            & $taskAction
+
+            Should -Invoke Write-Warning -Exactly -Times 0
+        }
+
         It 'should throw when it is older than the minimum version' {
             Mock _getPacCliVersion { [version]'1.43.6' }
 
