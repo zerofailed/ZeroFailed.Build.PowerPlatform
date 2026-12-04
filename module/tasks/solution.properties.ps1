@@ -2,7 +2,7 @@
 # Copyright (c) Endjin Limited. All rights reserved.
 # </copyright>
 
-# Synopsis: The solutions that the build processes. Each one is a hashtable with a 'Name' and a 'SourcePath': the folder that holds the unpacked solution, relative to the repository root.
+# Synopsis: The solutions that the build processes. Each one is a hashtable with a 'Name', a 'SourcePath' (the folder that holds the unpacked solution, relative to the repository root) and, optionally, 'PackageTypes' (default @('Unmanaged')).
 $PowerPlatformSolutions = @()
 
 # Synopsis: The folder where the build puts a copy of each solution's source before it changes the copy, relative to the repository root. The build never changes the source in the repository.
@@ -13,3 +13,9 @@ $SkipSolutionVersioning = [Convert]::ToBoolean((property ZF_BUILD_PP_SKIP_SOLUTI
 
 # Synopsis: The solution version, as a scriptblock that returns a four-part version, or as a fixed string. The default uses GitVersion: Major.Minor.Patch.CommitsSinceVersionSource.
 $SolutionVersionFormat = { "{0}.{1}.{2}.{3}" -f $GitVersion.Major, $GitVersion.Minor, $GitVersion.Patch, $GitVersion.CommitsSinceVersionSource }
+
+# Synopsis: When true, the 'packSolutions' task doesn't pack the solutions.
+$SkipSolutionPacking = [Convert]::ToBoolean((property ZF_BUILD_PP_SKIP_SOLUTION_PACKING $false))
+
+# Synopsis: When true, a solution can list 'Managed' in its 'PackageTypes'. Packing a managed solution from source is off by default. A managed solution usually comes from an export from a Dataverse environment.
+$EnableManagedSolutionPacking = [Convert]::ToBoolean((property ZF_BUILD_PP_ENABLE_MANAGED_SOLUTION_PACKING $false))

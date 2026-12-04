@@ -33,9 +33,14 @@ BeforeAll {
     . (Join-Path $functionsPath '_resolveSolutionXmlPath.ps1')
     . (Join-Path $functionsPath 'Get-DataverseSolutionVersion.ps1')
     . (Join-Path $functionsPath 'Set-DataverseSolutionVersion.ps1')
+    . (Join-Path $functionsPath 'Invoke-DataverseSolutionPack.ps1')
+    . (Join-Path $functionsPath '_assertUniqueSolutionNames.ps1')
 
     # sut
     . $PSCommandPath.Replace('.Tests.ps1', '.ps1')
+    $packTask = $script:tasks['packSolutions']
+    $packCondition = $packTask.If
+    $packAction = $packTask.Jobs | Where-Object { $_ -is [scriptblock] }
     $taskDefinition = $script:tasks['setSolutionVersion']
     $taskCondition = $taskDefinition.If
     $taskAction = $taskDefinition.Jobs | Where-Object { $_ -is [scriptblock] }
@@ -142,10 +147,189 @@ Describe 'setSolutionVersion' {
     }
 
     Context 'With a solution that is not configured correctly' {
+        It 'should throw when two solutions have the same name' {
+            $PowerPlatformSolutions = @(
+                @{ Name = 'MySolution'; SourcePath = 'solutions/MySolution' }
+                @{ Name = 'MySolution'; SourcePath = 'solutions/Copy' }
+            )
+
+            { & $taskAction } | Should -Throw "*must have a different 'Name'*MySolution*"
+        }
+
         It 'should throw when a solution has no SourcePath' {
             $PowerPlatformSolutions = @(@{ Name = 'MySolution' })
 
             { & $taskAction } | Should -Throw "*must have a 'Name' and a 'SourcePath'*"
+        }
+    }
+}
+
+Describe 'packSolutions' {
+
+    BeforeEach {
+        # A repository with one solution, its source at version 1.0, and a staged copy at version 1.2.3.45
+        $here = Join-Path $TestDrive ([guid]::NewGuid())
+        foreach ($folder in @{ Path = 'solutions/MySolution'; Version = '1.0' }, @{ Path = '_staging/MySolution'; Version = '1.2.3.45' }) {
+            $otherFolder = Join-Path $here $folder.Path 'Other'
+            New-Item -ItemType Directory -Path $otherFolder -Force | Out-Null
+            Set-Content -Path (Join-Path $otherFolder 'Solution.xml') -Value "<ImportExportXml><SolutionManifest><Version>$($folder.Version)</Version><Managed>2</Managed></SolutionManifest></ImportExportXml>"
+        }
+
+        $PackagesDir = Join-Path $here '_packages'
+        $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = 'solutions/MySolution' })
+        $PowerPlatformStagingDir = '_staging'
+        $SkipSolutionPacking = $false
+        $EnableManagedSolutionPacking = $false
+        $script:PowerPlatformSolutionVersion = '1.2.3.45'
+        $script:PowerPlatformSolutionPackages = $null
+
+        # Stand-in for packing, which creates the zip file
+        Mock Invoke-DataverseSolutionPack {
+            New-Item -ItemType Directory -Path (Split-Path $OutputPath) -Force | Out-Null
+            Set-Content -Path $OutputPath -Value 'zip'
+            Get-Item $OutputPath
+        }
+    }
+
+    Context 'Task definition' {
+        It 'should run after BuildCore' {
+            $packTask.After | Should -Be 'BuildCore'
+        }
+
+        It 'should run when solutions are configured' {
+            & $packCondition | Should -BeTrue
+        }
+
+        It 'should not run when no solutions are configured' {
+            $PowerPlatformSolutions = @()
+
+            & $packCondition | Should -BeFalse
+        }
+
+        It 'should not run when SkipSolutionPacking is true' {
+            $SkipSolutionPacking = $true
+
+            & $packCondition | Should -BeFalse
+        }
+    }
+
+    Context 'Packing' {
+        It 'should pack the staged copy as Unmanaged by default, named with the version and the package type' {
+            & $packAction
+
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 1 -ParameterFilter {
+                $SourcePath -eq (Join-Path $here '_staging/MySolution') -and
+                $OutputPath -eq (Join-Path $PackagesDir 'powerplatform/MySolution/MySolution_1.2.3.45_Unmanaged.zip') -and
+                $PackageType -eq 'Unmanaged'
+            }
+        }
+
+        It 'should pack the source when setSolutionVersion did not run' {
+            $script:PowerPlatformSolutionVersion = $null
+
+            & $packAction
+
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 1 -ParameterFilter {
+                $SourcePath -eq (Join-Path $here 'solutions/MySolution') -and
+                $OutputPath -like '*MySolution_1.0_Unmanaged.zip'
+            }
+        }
+
+        It 'should pack each package type when managed packing is enabled' {
+            $EnableManagedSolutionPacking = $true
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = 'solutions/MySolution'; PackageTypes = @('Unmanaged', 'Managed') })
+
+            & $packAction
+
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 1 -ParameterFilter { $PackageType -eq 'Unmanaged' }
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 1 -ParameterFilter { $PackageType -eq 'Managed' }
+        }
+
+        It 'should remove zip files from earlier builds' {
+            $oldZip = Join-Path $PackagesDir 'powerplatform/MySolution/MySolution_1.2.3.44_Unmanaged.zip'
+            New-Item -ItemType Directory -Path (Split-Path $oldZip) -Force | Out-Null
+            Set-Content -Path $oldZip -Value 'from an earlier build'
+
+            & $packAction
+
+            $oldZip | Should -Not -Exist
+        }
+
+        It 'should use the standard spelling of a package type, and pack each type once' {
+            $EnableManagedSolutionPacking = $true
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = 'solutions/MySolution'; PackageTypes = @('managed', 'Managed', 'UNMANAGED') })
+
+            & $packAction
+
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 2
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 1 -ParameterFilter { $PackageType -ceq 'Managed' -and $OutputPath -clike '*_Managed.zip' }
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 1 -ParameterFilter { $PackageType -ceq 'Unmanaged' -and $OutputPath -clike '*_Unmanaged.zip' }
+            $script:PowerPlatformSolutionPackages.PackageType | Should -BeExactly @('Managed', 'Unmanaged')
+        }
+
+        It 'should remove the zip files of a solution that is no longer configured' {
+            $oldZip = Join-Path $PackagesDir 'powerplatform/RemovedSolution/RemovedSolution_1.0.0.1_Unmanaged.zip'
+            New-Item -ItemType Directory -Path (Split-Path $oldZip) -Force | Out-Null
+            Set-Content -Path $oldZip -Value 'from an earlier build'
+
+            & $packAction
+
+            $oldZip | Should -Not -Exist
+        }
+
+        It 'should record each package for later tasks' {
+            & $packAction
+
+            $script:PowerPlatformSolutionPackages.Count | Should -Be 1
+            $package = $script:PowerPlatformSolutionPackages[0]
+            $package.Name | Should -Be 'MySolution'
+            $package.Version | Should -Be '1.2.3.45'
+            $package.PackageType | Should -Be 'Unmanaged'
+            $package.Path | Should -Be (Join-Path $PackagesDir 'powerplatform/MySolution/MySolution_1.2.3.45_Unmanaged.zip')
+        }
+    }
+
+    Context 'With a solution that is not configured correctly' {
+        It 'should refuse Managed while EnableManagedSolutionPacking is false' {
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = 'solutions/MySolution'; PackageTypes = @('Managed') })
+
+            { & $packAction } | Should -Throw "*lists the package type 'Managed', but 'EnableManagedSolutionPacking' is false*"
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 0
+        }
+
+        It 'should refuse a package type that is not Unmanaged or Managed' {
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = 'solutions/MySolution'; PackageTypes = @('Both') })
+
+            { & $packAction } | Should -Throw "*has the package type 'Both'*must be 'Unmanaged' or 'Managed'*"
+        }
+
+        It 'should throw before it removes anything, when a later solution is not configured correctly' {
+            $oldZip = Join-Path $PackagesDir 'powerplatform/MySolution/MySolution_1.2.3.44_Unmanaged.zip'
+            New-Item -ItemType Directory -Path (Split-Path $oldZip) -Force | Out-Null
+            Set-Content -Path $oldZip -Value 'from an earlier build'
+            $PowerPlatformSolutions = @(
+                @{ Name = 'MySolution'; SourcePath = 'solutions/MySolution' }
+                @{ Name = 'Other'; SourcePath = 'solutions/Other'; PackageTypes = @('Both') }
+            )
+
+            { & $packAction } | Should -Throw "*has the package type 'Both'*"
+            $oldZip | Should -Exist
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 0
+        }
+
+        It 'should throw when two solutions have the same name' {
+            $PowerPlatformSolutions = @(
+                @{ Name = 'MySolution'; SourcePath = 'solutions/MySolution' }
+                @{ Name = 'MySolution'; SourcePath = 'solutions/Copy' }
+            )
+
+            { & $packAction } | Should -Throw "*must have a different 'Name'*MySolution*"
+        }
+
+        It 'should throw when a solution has no SourcePath' {
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution' })
+
+            { & $packAction } | Should -Throw "*must have a 'Name' and a 'SourcePath'*"
         }
     }
 }
