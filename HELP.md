@@ -41,8 +41,9 @@ By default, the version comes from GitVersion, in the form `Major.Minor.Patch.Co
 
 Each solution is a hashtable with these keys:
 
-- `Name`: the name of the solution, which also names its staging subfolder.
+- `Name`: the name of the solution, which also names its staging and packages subfolders. Each solution must have a different name.
 - `SourcePath`: the folder that holds the unpacked solution, relative to the repository root.
+- `PackageTypes` (optional): the package types that the `packSolutions` task creates. See [Solution packing](#solution-packing). The default is `@('Unmanaged')`.
 
 ```powershell
 $PowerPlatformSolutions = @(
@@ -78,5 +79,48 @@ A date and time in one part, such as `202612021530`, is larger than 2147483647. 
 | ------------------------------------------------------------------------ | ----------- |
 | [`Get-DataverseSolutionVersion`](docs/functions/Get-DataverseSolutionVersion.md) | Gets the version of an unpacked solution. |
 | [`Set-DataverseSolutionVersion`](docs/functions/Set-DataverseSolutionVersion.md) | Sets the version of an unpacked solution, and checks the limits on each part. Supports `-WhatIf`. |
+
+## Solution packing
+
+This group packs each solution into a solution zip file, with `pac solution pack`. The `packSolutions` task packs the staged copy that `setSolutionVersion` created, so the zip file has the build version. When `setSolutionVersion` doesn't run, the task packs the source in the repository.
+
+Each zip file goes in `<PackagesDir>/powerplatform/<Name>`, named `<Name>_<Version>_<PackageType>.zip`. For example: `_packages/powerplatform/Products/Products_1.2.3.45_Unmanaged.zip`. Before it packs, the task checks every solution, then empties `<PackagesDir>/powerplatform`, so no zip files from earlier builds remain. Later tasks can read the list of zip files from `$PowerPlatformSolutionPackages`.
+
+### Properties
+
+| Name                           | Default Value | ENV Override                                  | Description |
+| ------------------------------ | ------------- | --------------------------------------------- | ----------- |
+| `SkipSolutionPacking`          | $false        | `ZF_BUILD_PP_SKIP_SOLUTION_PACKING`           | When true, the `packSolutions` task doesn't pack the solutions. |
+| `EnableManagedSolutionPacking` | $false        | `ZF_BUILD_PP_ENABLE_MANAGED_SOLUTION_PACKING` | When true, a solution can list `Managed` in its `PackageTypes`. See [note below](#managed-packages). |
+
+The `PackageTypes` key in [`PowerPlatformSolutions`](#powerplatformsolutions) sets the package types for each solution. The task packs each type once, whatever its case or how often it's listed:
+
+```powershell
+$PowerPlatformSolutions = @(
+    @{
+        Name = "Products"
+        SourcePath = "solutions/Products"
+        PackageTypes = @("Unmanaged", "Managed")
+    }
+)
+```
+
+#### Managed packages
+
+Packing a managed solution from source is off by default. A managed solution usually comes from an export from a Dataverse environment. To pack one from source, set `EnableManagedSolutionPacking` to true.
+
+You must also unpack the source with `--packagetype Both`. The `Managed` element in `Solution.xml` records the package types that the source holds: 0 for unmanaged only, 1 for managed only, and 2 for both. A project from `pac solution init` has the value 2. When the source can't produce a package type, the build fails before it runs `pac`.
+
+### Tasks
+
+| Name            | Description |
+| --------------- | ----------- |
+| `packSolutions` | Packs each solution into a zip file for each of its package types. Runs in the `Build` stage. |
+
+### Functions
+
+| Name                                                                             | Description |
+| -------------------------------------------------------------------------------- | ----------- |
+| [`Invoke-DataverseSolutionPack`](docs/functions/Invoke-DataverseSolutionPack.md) | Packs an unpacked solution into a zip file, as unmanaged or managed. Checks first that the source can produce that package type. |
 
 <!-- END_GENERATED_HELP -->
