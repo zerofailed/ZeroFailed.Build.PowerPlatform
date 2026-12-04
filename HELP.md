@@ -123,4 +123,58 @@ You must also unpack the source with `--packagetype Both`. The `Managed` element
 | -------------------------------------------------------------------------------- | ----------- |
 | [`Invoke-DataverseSolutionPack`](docs/functions/Invoke-DataverseSolutionPack.md) | Packs an unpacked solution into a zip file, as unmanaged or managed. Checks first that the source can produce that package type. |
 
+## Deployment settings and manifest
+
+This group adds two files to each solution's folder in `<PackagesDir>/powerplatform/<Name>`, next to its zip files. They run in the `Package` stage, after the `Build` stage packs the solutions.
+
+- `deploymentSettings.template.json` lists the solution's environment variables and connection references, with empty values. It comes from `pac solution create-settings`, which doesn't need a connection to Dataverse. Each target environment needs its own copy, with the values for that environment. The deployment then passes that copy to the solution import.
+- `manifest.json` describes the solution and its files, so that a deployment can use the build artefact without the build's configuration.
+
+The manifest has this form:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Products",
+  "uniqueName": "contoso_Products",
+  "version": "1.2.3.45",
+  "packages": [
+    {
+      "packageType": "Unmanaged",
+      "path": "Products_1.2.3.45_Unmanaged.zip"
+    }
+  ],
+  "deploymentSettingsTemplate": "deploymentSettings.template.json"
+}
+```
+
+- `name` is the solution's `Name` in [`PowerPlatformSolutions`](#powerplatformsolutions).
+- `uniqueName` is the solution's unique name in Dataverse, from the zip file.
+- The paths are relative to the manifest's folder, so the manifest still works after the artefact moves.
+- `deploymentSettingsTemplate` is null when the `createDeploymentSettingsTemplate` task doesn't run.
+
+Before it writes a manifest, the task reads each zip file. It fails the build if a zip file's version or package type differs from what the build packed. It also fails if the zip files of one solution have different unique names.
+
+When `SkipSolutionPacking` is true, neither task runs. When the `Build` stage doesn't run, for example with `./build.ps1 Package`, the build packs no solutions. Both tasks then write a warning and create no files.
+
+### Properties
+
+| Name                             | Default Value | ENV Override                                    | Description |
+| -------------------------------- | ------------- | ----------------------------------------------- | ----------- |
+| `SkipDeploymentSettingsTemplate` | $false        | `ZF_BUILD_PP_SKIP_DEPLOYMENT_SETTINGS_TEMPLATE` | When true, the `createDeploymentSettingsTemplate` task doesn't create the deployment settings templates. |
+| `SkipSolutionManifest`           | $false        | `ZF_BUILD_PP_SKIP_SOLUTION_MANIFEST`            | When true, the `writeSolutionManifest` task doesn't write the solution manifests. |
+
+### Tasks
+
+| Name                               | Description |
+| ---------------------------------- | ----------- |
+| `createDeploymentSettingsTemplate` | Creates a deployment settings template for each packed solution, from its unmanaged zip file when it has one. Runs in the `Package` stage. |
+| `writeSolutionManifest`            | Writes a manifest for each packed solution. Runs in the `Package` stage, after `createDeploymentSettingsTemplate`. |
+
+### Functions
+
+| Name                                                                                                     | Description |
+| -------------------------------------------------------------------------------------------------------- | ----------- |
+| [`New-DataverseDeploymentSettingsTemplate`](docs/functions/New-DataverseDeploymentSettingsTemplate.md) | Creates a deployment settings template from a solution zip file. |
+
 <!-- END_GENERATED_HELP -->
