@@ -29,8 +29,8 @@ Set-DataverseSolutionVersion [-Path] <string> [-Version] <string> [-WhatIf] [-Co
 ## DESCRIPTION
 
 Writes the version to the 'SolutionManifest/Version' element of the solution's 'Solution.xml' file.
-The function changes nothing else in the file.
-It keeps the file's whitespace, comments, line endings and byte order mark.
+The function changes only the text of that element, so the rest of the file, including its byte order mark, stays exactly as it was.
+The file must be UTF-8, which is the encoding that 'pac' writes.
 
 The version must have four parts: major.minor.build.revision.
 Dataverse reads a solution version as a System.Version from .NET, so each part must be a whole number from 0 to 2147483647.

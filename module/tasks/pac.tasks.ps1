@@ -14,8 +14,15 @@ task ensurePacCli -If { !$SkipEnsurePacCli } -After InitCore {
         Install-DotNetTool @installArgs
     }
 
+    # Compare versions with four parts each, because .NET counts 2.16.1 as older than 2.16.1.0
+    $toFourParts = { param ([version] $Version) [version]::new($Version.Major, $Version.Minor, [math]::Max($Version.Build, 0), [math]::Max($Version.Revision, 0)) }
+
     $installedVersion = _getPacCliVersion
-    if ($installedVersion -lt [version]$PacCliMinimumVersion) {
+    $pinnedVersion = $null
+    if ($PacCliVersion -and [version]::TryParse($PacCliVersion, [ref]$pinnedVersion) -and (& $toFourParts $installedVersion) -ne (& $toFourParts $pinnedVersion)) {
+        Write-Warning "The Power Platform CLI is version $installedVersion, but 'PacCliVersion' is $PacCliVersion. The build installs 'PacCliVersion' only when 'pac' is missing, so it uses the installed version."
+    }
+    if ((& $toFourParts $installedVersion) -lt (& $toFourParts ([version]$PacCliMinimumVersion))) {
         throw "The Power Platform CLI is version $installedVersion, but the build needs $PacCliMinimumVersion or later. To update it, run 'dotnet tool update --global Microsoft.PowerApps.CLI.Tool'."
     }
 

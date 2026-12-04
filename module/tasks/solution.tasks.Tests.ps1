@@ -34,7 +34,9 @@ BeforeAll {
     . (Join-Path $functionsPath 'Get-DataverseSolutionVersion.ps1')
     . (Join-Path $functionsPath 'Set-DataverseSolutionVersion.ps1')
     . (Join-Path $functionsPath 'Invoke-DataverseSolutionPack.ps1')
-    . (Join-Path $functionsPath '_assertUniqueSolutionNames.ps1')
+    . (Join-Path $functionsPath '_assertValidSolutions.ps1')
+    . (Join-Path $functionsPath '_assertSeparatePaths.ps1')
+    . (Join-Path $functionsPath '_getSolutionPackFolder.ps1')
 
     # sut
     . $PSCommandPath.Replace('.Tests.ps1', '.ps1')
@@ -131,6 +133,14 @@ Describe 'setSolutionVersion' {
     }
 
     Context 'With a custom version format' {
+        It 'should record the version as it is in the files, without leading zeros or spaces' {
+            $SolutionVersionFormat = ' 01.02.003.4 '
+
+            & $taskAction
+
+            $script:PowerPlatformSolutionVersion | Should -BeExactly '1.2.3.4'
+        }
+
         It 'should use a fixed string' {
             $SolutionVersionFormat = '2.0.0.7'
 
@@ -147,6 +157,40 @@ Describe 'setSolutionVersion' {
     }
 
     Context 'With a solution that is not configured correctly' {
+        It 'should throw, and keep the source, when the staged copy is the source' {
+            $PowerPlatformStagingDir = 'solutions'
+
+            { & $taskAction } | Should -Throw "*can't be the same folder as a solution's source, or contain it, or be inside it*"
+            Join-Path $solutionPath 'src/Other/Solution.xml' | Should -Exist
+        }
+
+        It "should throw, and keep the source, when the staged copy is another solution's source" {
+            $PowerPlatformStagingDir = 'solutions'
+            $PowerPlatformSolutions = @(
+                @{ Name = 'MySolution'; SourcePath = 'other/Sales' }
+                @{ Name = 'Sales'; SourcePath = 'solutions/MySolution' }
+            )
+
+            { & $taskAction } | Should -Throw "*staged copy of the solution 'MySolution' can't be the same folder as a solution's source*"
+            Join-Path $solutionPath 'src/Other/Solution.xml' | Should -Exist
+        }
+
+        It "should throw when the staging folder is '<stagingDir>', the repository root or a folder that holds it" -ForEach @(
+            @{ StagingDir = '.' }
+            @{ StagingDir = '..' }
+        ) {
+            $PowerPlatformStagingDir = $StagingDir
+
+            { & $taskAction } | Should -Throw "*can't be the repository root, or a folder that holds it*"
+            Join-Path $solutionPath 'src/Other/Solution.xml' | Should -Exist
+        }
+
+        It 'should throw when a solution name is not a plain folder name' {
+            $PowerPlatformSolutions = @(@{ Name = '..'; SourcePath = 'solutions/MySolution' })
+
+            { & $taskAction } | Should -Throw "*isn't a valid folder name*"
+        }
+
         It 'should throw when two solutions have the same name' {
             $PowerPlatformSolutions = @(
                 @{ Name = 'MySolution'; SourcePath = 'solutions/MySolution' }
@@ -313,6 +357,31 @@ Describe 'packSolutions' {
             )
 
             { & $packAction } | Should -Throw "*has the package type 'Both'*"
+            $oldZip | Should -Exist
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 0
+        }
+
+        It 'should throw before it removes anything, when the packages folder holds a source to pack' {
+            $script:PowerPlatformSolutionVersion = $null
+            $sourceInPackages = Join-Path $PackagesDir 'powerplatform/src/MySolution'
+            New-Item -ItemType Directory -Path (Join-Path $sourceInPackages 'Other') -Force | Out-Null
+            Set-Content -Path (Join-Path $sourceInPackages 'Other/Solution.xml') -Value '<ImportExportXml><SolutionManifest><Version>1.0</Version><Managed>2</Managed></SolutionManifest></ImportExportXml>'
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = $sourceInPackages })
+
+            { & $packAction } | Should -Throw "*packages folder can't hold the source*'MySolution'*"
+            Join-Path $sourceInPackages 'Other/Solution.xml' | Should -Exist
+            Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 0
+        }
+
+        It 'should throw before it removes anything, when a source cannot produce a package type' {
+            $oldZip = Join-Path $PackagesDir 'powerplatform/MySolution/MySolution_1.2.3.44_Unmanaged.zip'
+            New-Item -ItemType Directory -Path (Split-Path $oldZip) -Force | Out-Null
+            Set-Content -Path $oldZip -Value 'from an earlier build'
+            Set-Content -Path (Join-Path $here '_staging/MySolution/Other/Solution.xml') -Value '<ImportExportXml><SolutionManifest><Version>1.2.3.45</Version><Managed>0</Managed></SolutionManifest></ImportExportXml>'
+            $EnableManagedSolutionPacking = $true
+            $PowerPlatformSolutions = @(@{ Name = 'MySolution'; SourcePath = 'solutions/MySolution'; PackageTypes = @('Unmanaged', 'Managed') })
+
+            { & $packAction } | Should -Throw "*as Managed, because its source was unpacked as Unmanaged only*"
             $oldZip | Should -Exist
             Should -Invoke Invoke-DataverseSolutionPack -Exactly -Times 0
         }

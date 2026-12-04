@@ -45,42 +45,21 @@ function Invoke-DataverseSolutionPack {
         [string] $PackageType = 'Unmanaged'
     )
 
-    $solutionXmlPath = _resolveSolutionXmlPath -Path $SourcePath
-
-    # 'pac solution pack' reads the folder that holds 'Other/Solution.xml'
-    $otherFolder = Split-Path $solutionXmlPath -Parent
-    if ((Split-Path $otherFolder -Leaf) -ne 'Other') {
-        throw "The file '$solutionXmlPath' must be in a folder named 'Other', because 'pac solution pack' reads the folder that holds 'Other'."
-    }
-    $packFolder = Split-Path $otherFolder -Parent
-
-    $xml = [xml]::new()
-    $xml.Load($solutionXmlPath)
-    $managedNode = $xml.SelectSingleNode('/ImportExportXml/SolutionManifest/Managed')
-    $managedValue = $managedNode ? $managedNode.InnerText.Trim() : ''
-    $sourcePackageType = switch ($managedValue) {
-        '0' { 'Unmanaged' }
-        '1' { 'Managed' }
-        '2' { 'Both' }
-        default { throw "The file '$solutionXmlPath' has no 'SolutionManifest/Managed' element with the value 0, 1 or 2." }
-    }
-    if ($sourcePackageType -ne 'Both' -and $sourcePackageType -ne $PackageType) {
-        throw "Can't pack the solution in '$packFolder' as $PackageType, because its source was unpacked as $sourcePackageType only. To pack both package types, unpack the solution with '--packagetype Both'."
-    }
+    $packFolder = _getSolutionPackFolder -SourcePath $SourcePath -PackageType $PackageType
 
     $outputFolder = Split-Path $OutputPath -Parent
-    if ($outputFolder -and !(Test-Path $outputFolder)) {
+    if ($outputFolder -and !(Test-Path -LiteralPath $outputFolder)) {
         New-Item -ItemType Directory -Path $outputFolder -Force | Out-Null
     }
-    if (Test-Path $OutputPath) {
-        Remove-Item $OutputPath -Force
+    if (Test-Path -LiteralPath $OutputPath) {
+        Remove-Item -LiteralPath $OutputPath -Force
     }
 
     _invokePac solution, pack, --zipfile, $OutputPath, --folder, $packFolder, --packagetype, $PackageType
 
-    if (!(Test-Path $OutputPath)) {
+    if (!(Test-Path -LiteralPath $OutputPath)) {
         throw "'pac solution pack' reported success, but didn't create '$OutputPath'."
     }
 
-    return Get-Item $OutputPath
+    return Get-Item -LiteralPath $OutputPath
 }

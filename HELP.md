@@ -33,7 +33,7 @@ By default, the version comes from GitVersion, in the form `Major.Minor.Patch.Co
 | Name                      | Default Value                                         | ENV Override                           | Description |
 | ------------------------- | ----------------------------------------------------- | -------------------------------------- | ----------- |
 | `PowerPlatformSolutions`  | @()                                                   |                                        | The solutions that the build processes. See [note below](#powerplatformsolutions) for the syntax. |
-| `PowerPlatformStagingDir` | "_staging"                                            | `ZF_BUILD_PP_STAGING_DIR`              | The folder for the staged copies, relative to the repository root. Each solution gets a subfolder with its name. |
+| `PowerPlatformStagingDir` | "_staging"                                            | `ZF_BUILD_PP_STAGING_DIR`              | The folder for the staged copies, relative to the repository root. Each solution gets a subfolder with its name. The folder can't be the repository root, or a folder that holds it. A staged copy can't be the same folder as any solution's source, or contain it, or be inside it. |
 | `SkipSolutionVersioning`  | $false                                                | `ZF_BUILD_PP_SKIP_SOLUTION_VERSIONING` | When true, the `setSolutionVersion` task doesn't stage the solutions or set their versions. |
 | `SolutionVersionFormat`   | { Major.Minor.Patch.CommitsSinceVersionSource }       |                                        | The solution version, as a scriptblock or a fixed string. See [note below](#solutionversionformat). |
 
@@ -41,7 +41,7 @@ By default, the version comes from GitVersion, in the form `Major.Minor.Patch.Co
 
 Each solution is a hashtable with these keys:
 
-- `Name`: the name of the solution, which also names its staging and packages subfolders. Each solution must have a different name.
+- `Name`: the name of the solution, which also names its staging and packages subfolders. Each solution must have a different name, and the name must be a plain folder name: not `.` or `..`, without `/` or `\`, and without a space at the start or end or a `.` at the end.
 - `SourcePath`: the folder that holds the unpacked solution, relative to the repository root.
 - `PackageTypes` (optional): the package types that the `packSolutions` task creates. See [Solution packing](#solution-packing). The default is `@('Unmanaged')`.
 

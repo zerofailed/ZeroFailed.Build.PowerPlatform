@@ -8,24 +8,31 @@
 task setSolutionVersion -If { !$SkipSolutionVersioning -and $PowerPlatformSolutions.Count -gt 0 } -After VersionCore GitVersion,{
 
     $version = $SolutionVersionFormat -is [scriptblock] ? (& $SolutionVersionFormat) : $SolutionVersionFormat
-    _assertUniqueSolutionNames -Solutions $PowerPlatformSolutions
+    _assertValidSolutions -Solutions $PowerPlatformSolutions
     $stagingDir = [IO.Path]::IsPathRooted($PowerPlatformStagingDir) ? $PowerPlatformStagingDir : (Join-Path $here $PowerPlatformStagingDir)
 
+    # Check every folder before deleting anything: the staging folder must be inside the repository, or outside it, but not the repository itself or a folder that holds it.
+    # Each staged copy must also be separate from the source of every solution.
+    _assertSeparatePaths -Path $stagingDir -ProtectedPath $here -AllowInsideProtectedPath -Message "The staging folder 'PowerPlatformStagingDir' can't be the repository root, or a folder that holds it."
+    $sourcePaths = @($PowerPlatformSolutions | ForEach-Object { [IO.Path]::IsPathRooted($_.SourcePath) ? $_.SourcePath : (Join-Path $here $_.SourcePath) })
     foreach ($solution in $PowerPlatformSolutions) {
-        if (!$solution.Name -or !$solution.SourcePath) {
-            throw "Each solution in 'PowerPlatformSolutions' must have a 'Name' and a 'SourcePath'."
+        foreach ($sourcePath in $sourcePaths) {
+            _assertSeparatePaths -Path (Join-Path $stagingDir $solution.Name) -ProtectedPath $sourcePath -Message "The staged copy of the solution '$($solution.Name)' can't be the same folder as a solution's source, or contain it, or be inside it. Change 'PowerPlatformStagingDir', or the solution's 'Name' or 'SourcePath'."
         }
+    }
+
+    foreach ($solution in $PowerPlatformSolutions) {
         $sourcePath = [IO.Path]::IsPathRooted($solution.SourcePath) ? $solution.SourcePath : (Join-Path $here $solution.SourcePath)
         $stagedPath = Join-Path $stagingDir $solution.Name
         $sourceVersion = Get-DataverseSolutionVersion -Path $sourcePath
 
         # Start from a clean copy, without the build output of a solution project
-        if (Test-Path $stagedPath) { Remove-Item $stagedPath -Recurse -Force }
+        if (Test-Path -LiteralPath $stagedPath) { Remove-Item -LiteralPath $stagedPath -Recurse -Force }
         New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
-        Copy-Item -Path $sourcePath -Destination $stagedPath -Recurse
+        Copy-Item -LiteralPath $sourcePath -Destination $stagedPath -Recurse
         foreach ($outputFolder in 'bin', 'obj') {
             $outputPath = Join-Path $stagedPath $outputFolder
-            if (Test-Path $outputPath) { Remove-Item $outputPath -Recurse -Force }
+            if (Test-Path -LiteralPath $outputPath) { Remove-Item -LiteralPath $outputPath -Recurse -Force }
         }
 
         try {
@@ -34,23 +41,21 @@ task setSolutionVersion -If { !$SkipSolutionVersioning -and $PowerPlatformSoluti
         catch {
             throw "Couldn't set the version of the solution '$($solution.Name)' to '$version', the value from 'SolutionVersionFormat'. $($_.Exception.Message)"
         }
-        Write-Build Green "Set the version of the solution '$($solution.Name)' from $sourceVersion to $version, in '$stagedPath'"
+        Write-Build Green "Set the version of the solution '$($solution.Name)' from $sourceVersion to $(Get-DataverseSolutionVersion -Path $stagedPath), in '$stagedPath'"
     }
 
-    $script:PowerPlatformSolutionVersion = $version
+    # Record the version as it is in the files, without leading zeros or spaces
+    $script:PowerPlatformSolutionVersion = ([version]"$version".Trim()).ToString()
 }
 
 # Synopsis: Packs each solution into a zip file for each of its package types, in '<PackagesDir>/powerplatform/<Name>'. Packs the staged copy when 'setSolutionVersion' ran, otherwise the source.
 task packSolutions -If { !$SkipSolutionPacking -and $PowerPlatformSolutions.Count -gt 0 } -After BuildCore {
 
-    _assertUniqueSolutionNames -Solutions $PowerPlatformSolutions
+    _assertValidSolutions -Solutions $PowerPlatformSolutions
     $stagingDir = [IO.Path]::IsPathRooted($PowerPlatformStagingDir) ? $PowerPlatformStagingDir : (Join-Path $here $PowerPlatformStagingDir)
 
     # Check every solution before changing anything, so that a configuration mistake leaves the packages folder as it was
     $plans = foreach ($solution in $PowerPlatformSolutions) {
-        if (!$solution.Name -or !$solution.SourcePath) {
-            throw "Each solution in 'PowerPlatformSolutions' must have a 'Name' and a 'SourcePath'."
-        }
 
         # Use the standard spelling of each package type in file names and in the recorded packages, and pack each type once
         $packageTypes = foreach ($packageType in ($solution.PackageTypes ? @($solution.PackageTypes) : @('Unmanaged'))) {
@@ -69,12 +74,20 @@ task packSolutions -If { !$SkipSolutionPacking -and $PowerPlatformSolutions.Coun
         $packSource = $script:PowerPlatformSolutionVersion ? (Join-Path $stagingDir $solution.Name) :
                         ([IO.Path]::IsPathRooted($solution.SourcePath) ? $solution.SourcePath : (Join-Path $here $solution.SourcePath))
 
+        # Check that the source can produce each package type
+        foreach ($packageType in $packageTypes) {
+            _getSolutionPackFolder -SourcePath $packSource -PackageType $packageType | Out-Null
+        }
+
         @{ Name = $solution.Name; PackageTypes = $packageTypes; Source = $packSource; Version = (Get-DataverseSolutionVersion -Path $packSource) }
     }
 
     # Start from an empty folder, so that zips from earlier builds, including those of solutions removed from the configuration, don't become build artefacts
     $outputRoot = Join-Path $PackagesDir 'powerplatform'
-    if (Test-Path $outputRoot) { Remove-Item $outputRoot -Recurse -Force }
+    foreach ($plan in $plans) {
+        _assertSeparatePaths -Path $outputRoot -ProtectedPath $plan.Source -Message "The packages folder can't hold the source that the build packs for the solution '$($plan.Name)', because the build empties it before packing. Change 'PowerPlatformStagingDir' or the solution's 'SourcePath'."
+    }
+    if (Test-Path -LiteralPath $outputRoot) { Remove-Item -LiteralPath $outputRoot -Recurse -Force }
 
     $packages = [System.Collections.Generic.List[hashtable]]::new()
     foreach ($plan in $plans) {
