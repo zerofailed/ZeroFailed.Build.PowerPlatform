@@ -177,4 +177,51 @@ When `SkipSolutionPacking` is true, neither task runs. When the `Build` stage do
 | -------------------------------------------------------------------------------------------------------- | ----------- |
 | [`New-DataverseDeploymentSettingsTemplate`](docs/functions/New-DataverseDeploymentSettingsTemplate.md) | Creates a deployment settings template from a solution zip file. |
 
+## Signing in
+
+This group signs the Power Platform CLI in to Microsoft Entra, for the tasks that need a Dataverse environment. The `connectPowerPlatform` task doesn't run in a stage of its own. Tasks that need a tenant list it as a dependency. A build that only versions and packs solutions never signs in.
+
+The task signs in with a named `pac` authentication profile, `zf-build` by default. `PowerPlatformAuthMode` sets how it signs in:
+
+| Mode                   | Signs in as     | Use it                                       | Needs |
+| ---------------------- | --------------- | -------------------------------------------- | ----- |
+| `Auto`                 | Depends on where the build runs | Anywhere: see below          | |
+| `DeviceCode`           | A person        | On a local computer, including a dev container without a browser | |
+| `Interactive`          | A person        | On a local computer with a browser           | |
+| `GitHubFederated`      | An application  | In GitHub Actions, with OIDC federated credentials | `PowerPlatformTenantId`, `PowerPlatformClientId` |
+| `AzureDevOpsFederated` | An application  | In Azure Pipelines, with workload identity federation | `PowerPlatformTenantId`, `PowerPlatformClientId` |
+| `ManagedIdentity`      | An application  | On an Azure resource with a managed identity | `PowerPlatformClientId` for a user-assigned identity |
+| `Existing`             | Whoever signed in | When you signed `pac` in before the build | |
+
+`Auto` chooses the mode from where the build runs:
+
+- In GitHub Actions, it chooses `GitHubFederated`.
+- In Azure Pipelines, it chooses `AzureDevOpsFederated`.
+- In another CI system, the build fails. A sign-in that needs a person can't work there, so set the mode instead. `Auto` recognises a CI system when `CI` is `true` or `1`. It also recognises the variables of Jenkins, TeamCity, Buildkite and AWS CodeBuild. Other CI systems must set the mode. Otherwise, the build waits for a device code sign-in.
+- On a local computer, it chooses `DeviceCode`.
+
+The federated modes need a way to request an OIDC token, however they're chosen. The task checks for it before it calls `pac`:
+
+- In GitHub Actions, give the job the permission `id-token: write`. This sets `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`.
+- In Azure Pipelines, set `PAC_ADO_ID_TOKEN_REQUEST_URL` and `PAC_ADO_ID_TOKEN_REQUEST_TOKEN` in the pipeline step, from a service connection that uses workload identity federation.
+
+Each time it runs, the task deletes the profile and signs in again. The profile then always has the configured tenant and identity. If the sign-in fails, the profile is gone, and `pac` makes another of your profiles active. On a local computer, that means a new device code each time. To sign in once and reuse the sign-in, run `pac auth create` yourself, and set `PowerPlatformAuthMode` to `Existing`. The task then checks that `pac` has a profile, and uses the active one.
+
+`pac` keeps its profiles, and the choice of active profile, for each operating system user. Two builds that run at the same time as one user can replace each other's sign-in. This can happen on a self-hosted agent. Run them as different users, or one at a time.
+
+### Properties
+
+| Name                           | Default Value | ENV Override                    | Description |
+| ------------------------------ | ------------- | ------------------------------- | ----------- |
+| `PowerPlatformAuthMode`        | "Auto"        | `ZF_BUILD_PP_AUTH_MODE`         | How the `connectPowerPlatform` task signs `pac` in. See the table above. |
+| `PowerPlatformTenantId`        | ""            | `ZF_BUILD_PP_TENANT_ID`         | The ID of the Microsoft Entra tenant to sign in to. |
+| `PowerPlatformClientId`        | ""            | `ZF_BUILD_PP_CLIENT_ID`         | The application (client) ID of the service principal, or of a user-assigned managed identity. `DeviceCode` and `Interactive` don't use it. |
+| `PowerPlatformAuthProfileName` | "zf-build"    | `ZF_BUILD_PP_AUTH_PROFILE_NAME` | The name of the `pac` authentication profile that the task creates. From 1 to 30 characters. |
+
+### Tasks
+
+| Name                   | Description |
+| ---------------------- | ----------- |
+| `connectPowerPlatform` | Signs `pac` in with the configured mode, after `ensurePacCli`. Runs only as a dependency of a task that needs a tenant. |
+
 <!-- END_GENERATED_HELP -->
