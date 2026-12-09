@@ -2,6 +2,14 @@ ZeroFailed.Build.PowerPlatform - Reference Sheet
 
 <!-- START_GENERATED_HELP -->
 
+## Setting properties
+
+You can set each property in the tables below in the build script. Most also have an environment variable, in the "ENV Override" column.
+
+For a property whose default is `$true` or `$false`, the environment variable takes `true`, `1`, `yes` or `on` for true. It takes `false`, `0`, `no` or `off` for false. Case doesn't matter. An empty value gives the default. Any other value stops the build with an error that names the variable.
+
+In the build script, set these properties to `$true` or `$false`. PowerShell treats any text that isn't empty as true, so a value such as `'false'` would count as true.
+
 ## Power Platform CLI
 
 This group makes sure that the [Power Platform CLI](https://learn.microsoft.com/power-platform/developer/cli/introduction) (`pac`) is available to the build. The other features in this extension use it.
