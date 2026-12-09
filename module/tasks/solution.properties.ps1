@@ -2,7 +2,7 @@
 # Copyright (c) Endjin Limited. All rights reserved.
 # </copyright>
 
-# Synopsis: The solutions that the build processes. Each one is a hashtable with a 'Name', a 'SourcePath' (the folder that holds the unpacked solution, relative to the repository root) and, optionally, 'PackageTypes' (default @('Unmanaged')).
+# Synopsis: The solutions that the build processes. Each one is a hashtable with a 'Name', a 'SourcePath' (the folder that holds the unpacked solution, relative to the repository root) and, optionally, 'PackageTypes' (default @('Unmanaged')) and 'UniqueName' (the unique name in Dataverse, for 'exportSolution').
 $PowerPlatformSolutions = @()
 
 # Synopsis: The folder where the build puts a copy of each solution's source before it changes the copy, relative to the repository root. The build never changes the source in the repository.

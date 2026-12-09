@@ -44,6 +44,7 @@ Each solution is a hashtable with these keys:
 - `Name`: the name of the solution, which also names its staging and packages subfolders. Each solution must have a different name, and the name must be a plain folder name: not `.` or `..`, without `/` or `\`, and without a space at the start or end or a `.` at the end.
 - `SourcePath`: the folder that holds the unpacked solution, relative to the repository root.
 - `PackageTypes` (optional): the package types that the `packSolutions` task creates. See [Solution packing](#solution-packing). The default is `@('Unmanaged')`.
+- `UniqueName` (optional): the solution's unique name in Dataverse, which the `exportSolution` task exports. It holds only letters, digits and underscores. See [Solution export](#solution-export).
 
 ```powershell
 $PowerPlatformSolutions = @(
@@ -222,7 +223,7 @@ Each time it runs, the task deletes the profile and signs in again. The profile 
 
 | Name                   | Description |
 | ---------------------- | ----------- |
-| `connectPowerPlatform` | Signs `pac` in with the configured mode, after `ensurePacCli`. Runs only as a dependency of a task that needs a tenant, such as `runSolutionChecker`. |
+| `connectPowerPlatform` | Signs `pac` in with the configured mode, after `ensurePacCli`. Runs only as a dependency of a task that needs a tenant, such as `runSolutionChecker` or `exportSolution`. |
 
 ## Solution Checker
 
@@ -277,5 +278,50 @@ To change the severity of a rule, give a JSON file in `SolutionCheckerRuleOverri
 | ---------------------------------------------------------------------------------------- | ----------- |
 | [`Invoke-DataverseSolutionChecker`](docs/functions/Invoke-DataverseSolutionChecker.md) | Runs the Solution Checker on a solution zip file, and returns the SARIF files that hold its results. |
 | [`Test-SolutionCheckerResult`](docs/functions/Test-SolutionCheckerResult.md)           | Counts the issues in SARIF files by severity, and tests them against thresholds. |
+
+## Solution export
+
+This group exports each solution from a Dataverse environment, usually the development one. It unpacks the export into the solution's source folder. You then review the changes and commit them. The `exportSolution` task doesn't run in a build stage. It runs only when you ask for it, for example with `./build.ps1 exportSolution`.
+
+First, the task checks its settings and every solution's source folder. Then it signs in through `connectPowerPlatform`, and exports each solution in [`PowerPlatformSolutions`](#powerplatformsolutions). It finds each solution's unique name in this order:
+
+1. The solution's `UniqueName`.
+2. The unique name in the solution's current source.
+3. The solution's `Name`.
+
+For each solution, the task does the following:
+
+1. It runs `pac solution export`, and `pac solution unpack`, into a temporary folder. It doesn't change the source if either step fails.
+2. It checks that the export has the expected unique name.
+3. It copies the unpacked files into the source folder. When `PowerPlatformExportCleanTarget` is true, the default, it replaces the folder. Components that someone deleted in the environment then disappear from the source. The task writes a warning that names each top-level item it removes. It copies the files to a folder next to the source folder first. A failed copy then leaves the source as it was. `pac solution unpack` doesn't delete files itself on every operating system, so the task does the cleaning.
+
+The source folder is the solution's `SourcePath`, or its `src` folder for a project from `pac solution init`. It must be empty or not exist, or hold an unpacked copy of the same solution. The task refuses another folder, so that an export can't replace one solution with another. Keep other files, such as a README, outside it.
+
+The temporary folders next to a source folder are named `.<folder>.zf-new-<id>` and `.<folder>.zf-old-<id>`. The task deletes them when it finishes. An interrupted run can leave them behind. The next export deletes the `zf-new` folders. It warns about the `zf-old` folders, because one of them can hold the only copy of the source. To keep them out of commits, add `.*.zf-new-*/` and `.*.zf-old-*/` to `.gitignore`.
+
+The exported `Solution.xml` has the version from the environment. The build doesn't use that version: the `setSolutionVersion` task sets the version in a staged copy.
+
+To pack a managed solution from the source, set `PowerPlatformExportPackageType` to `Both`. The task then exports the solution as unmanaged and as managed, and unpacks both into one source. The task fails when a solution lists `Managed` in its `PackageTypes` and the export is unmanaged only.
+
+### Properties
+
+| Name                                | Default Value | ENV Override                          | Description |
+| ----------------------------------- | ------------- | ------------------------------------- | ----------- |
+| `PowerPlatformExportEnvironmentUrl` | ""            | `ZF_BUILD_PP_EXPORT_ENVIRONMENT_URL`  | The URL or ID of the environment to export from. The task needs it. |
+| `PowerPlatformExportPackageType`    | "Unmanaged"   | `ZF_BUILD_PP_EXPORT_PACKAGE_TYPE`     | The package types to unpack into the source: `Unmanaged` or `Both`. |
+| `PowerPlatformExportCleanTarget`    | $true         | `ZF_BUILD_PP_EXPORT_CLEAN_TARGET`     | When true, the task replaces each source folder with the export. When false, it only adds and replaces files. |
+| `PowerPlatformExportInclude`        | @()           | `ZF_BUILD_PP_EXPORT_INCLUDE`          | The solution settings to include in the export, such as `autonumbering` or `calendar`. A list, or one string of values separated by commas. |
+
+### Tasks
+
+| Name             | Description |
+| ---------------- | ----------- |
+| `exportSolution` | Exports each solution, after `connectPowerPlatform`, and unpacks it into its source folder. Runs only when you ask for it. |
+
+### Functions
+
+| Name                                                                                   | Description |
+| -------------------------------------------------------------------------------------- | ----------- |
+| [`Export-DataverseSolutionSource`](docs/functions/Export-DataverseSolutionSource.md) | Exports a solution from a Dataverse environment, and unpacks it into a source folder. |
 
 <!-- END_GENERATED_HELP -->
