@@ -222,6 +222,60 @@ Each time it runs, the task deletes the profile and signs in again. The profile 
 
 | Name                   | Description |
 | ---------------------- | ----------- |
-| `connectPowerPlatform` | Signs `pac` in with the configured mode, after `ensurePacCli`. Runs only as a dependency of a task that needs a tenant. |
+| `connectPowerPlatform` | Signs `pac` in with the configured mode, after `ensurePacCli`. Runs only as a dependency of a task that needs a tenant, such as `runSolutionChecker`. |
+
+## Solution Checker
+
+This group runs the [Solution Checker](https://learn.microsoft.com/power-apps/maker/data-platform/use-powerapps-checker) on each packed solution. It fails the build when the results exceed the thresholds. The checker is a Microsoft service, so it needs a sign-in to a tenant. For that reason, the `runSolutionChecker` task is off by default. To switch it on, set `SkipSolutionChecker`, or `ZF_BUILD_PP_SKIP_SOLUTION_CHECKER`, to false.
+
+The task runs in the `Analysis` stage. For each solution, it does the following:
+
+1. It uploads one zip file to the service, with `pac solution check`. It uses the unmanaged zip when the solution has one, because every package type has the same components.
+2. It writes the results to `<PackagesDir>/solutionchecker/<Name>`. The service returns them as zip files that hold [SARIF](https://sarifweb.azurewebsites.net/) files. The task extracts each zip file into a folder of the same name.
+3. It counts the issues by severity, and tests them against two thresholds:
+   - `SolutionCheckerFailOnSeverity`: an issue has this severity or a higher one. The severities, from the highest, are Critical, High, Medium, Low and Informational.
+   - `SolutionCheckerMaxIssues`: the solution has more issues, of any severity, than this number.
+
+The task checks every solution before it fails the build. The build log gives the number of issues of each severity, and lists each issue at or above `SolutionCheckerFailOnSeverity`. When a solution has more issues than `SolutionCheckerMaxIssues`, the log lists all of them. The task doesn't count suppressed results, or results that aren't failures.
+
+`pac` reads the path of each zip file as a pattern. The path therefore can't contain the characters `*`, `?`, `[`, `]`, `{` or `}`.
+
+Before it signs in, the task checks its settings. It runs `connectPowerPlatform` only when the settings are valid, so a configuration mistake doesn't cost a sign-in. See [Signing in](#signing-in) above.
+
+When `SkipSolutionPacking` is true, the task doesn't run. When the `Build` stage doesn't run, for example with `./build.ps1 Analysis`, the build packs no solutions. The task then writes a warning, and doesn't sign in.
+
+To change the severity of a rule, give a JSON file in `SolutionCheckerRuleOverridesPath`, for example:
+
+```json
+[
+  { "Id": "meta-remove-dup-reg", "OverrideLevel": "Medium" }
+]
+```
+
+### Properties
+
+| Name                               | Default Value      | ENV Override                                      | Description |
+| ---------------------------------- | ------------------ | ------------------------------------------------- | ----------- |
+| `SkipSolutionChecker`              | $true              | `ZF_BUILD_PP_SKIP_SOLUTION_CHECKER`               | When true, the `runSolutionChecker` task doesn't run. |
+| `SolutionCheckerEnvironmentUrl`    | ""                 | `ZF_BUILD_PP_SOLUTION_CHECKER_ENVIRONMENT_URL`    | The URL or ID of the Dataverse environment that `pac` uses to reach the service. When empty, `pac` uses the environment of the active authentication profile. |
+| `SolutionCheckerRuleSet`           | "Solution Checker" | `ZF_BUILD_PP_SOLUTION_CHECKER_RULE_SET`           | The rule set to check against: `Solution Checker`, `AppSource Certification`, or the ID of a rule set. |
+| `SolutionCheckerGeo`               | ""                 | `ZF_BUILD_PP_SOLUTION_CHECKER_GEO`                | The geography of the service, for example `Europe` or `UnitedKingdom`. When empty, `pac` chooses it. |
+| `SolutionCheckerFailOnSeverity`    | "High"             | `ZF_BUILD_PP_SOLUTION_CHECKER_FAIL_ON_SEVERITY`   | The lowest severity that fails the build: `Critical`, `High`, `Medium`, `Low` or `Informational`. `None` never fails the build because of a severity. |
+| `SolutionCheckerMaxIssues`         | ""                 | `ZF_BUILD_PP_SOLUTION_CHECKER_MAX_ISSUES`         | The most issues, of any severity, that a solution can have before the build fails. When empty, there is no limit. |
+| `SolutionCheckerRuleOverridesPath` | ""                 | `ZF_BUILD_PP_SOLUTION_CHECKER_RULE_OVERRIDES_PATH` | The path of a JSON file that changes the severity of rules. A relative path is relative to the repository root. |
+| `SolutionCheckerExcludedFiles`     | @()                | `ZF_BUILD_PP_SOLUTION_CHECKER_EXCLUDED_FILES`     | Files in each solution for the service to skip. A list, or one string of values separated by commas. |
+
+### Tasks
+
+| Name                 | Description |
+| -------------------- | ----------- |
+| `runSolutionChecker` | Runs the Solution Checker on each packed solution, after `connectPowerPlatform`, and fails the build when the results exceed the thresholds. Runs in the `Analysis` stage. Off by default. |
+
+### Functions
+
+| Name                                                                                     | Description |
+| ---------------------------------------------------------------------------------------- | ----------- |
+| [`Invoke-DataverseSolutionChecker`](docs/functions/Invoke-DataverseSolutionChecker.md) | Runs the Solution Checker on a solution zip file, and returns the SARIF files that hold its results. |
+| [`Test-SolutionCheckerResult`](docs/functions/Test-SolutionCheckerResult.md)           | Counts the issues in SARIF files by severity, and tests them against thresholds. |
 
 <!-- END_GENERATED_HELP -->
