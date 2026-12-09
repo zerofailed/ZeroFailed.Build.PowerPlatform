@@ -2,8 +2,10 @@
 # Copyright (c) Endjin Limited. All rights reserved.
 # </copyright>
 
+. $PSScriptRoot/properties.helpers.ps1
+
 # Synopsis: When true, the 'createDeploymentSettingsTemplate' task doesn't create the deployment settings templates.
-$SkipDeploymentSettingsTemplate = [Convert]::ToBoolean((property ZF_BUILD_PP_SKIP_DEPLOYMENT_SETTINGS_TEMPLATE $false))
+$SkipDeploymentSettingsTemplate = _getBooleanProperty ZF_BUILD_PP_SKIP_DEPLOYMENT_SETTINGS_TEMPLATE $false
 
 # Synopsis: When true, the 'writeSolutionManifest' task doesn't write the solution manifests.
-$SkipSolutionManifest = [Convert]::ToBoolean((property ZF_BUILD_PP_SKIP_SOLUTION_MANIFEST $false))
+$SkipSolutionManifest = _getBooleanProperty ZF_BUILD_PP_SKIP_SOLUTION_MANIFEST $false

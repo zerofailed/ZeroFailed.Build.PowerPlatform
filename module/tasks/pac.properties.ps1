@@ -2,8 +2,10 @@
 # Copyright (c) Endjin Limited. All rights reserved.
 # </copyright>
 
+. $PSScriptRoot/properties.helpers.ps1
+
 # Synopsis: When true, the 'ensurePacCli' task doesn't check for, or install, the Power Platform CLI ('pac').
-$SkipEnsurePacCli = [Convert]::ToBoolean((property ZF_BUILD_PP_SKIP_ENSURE_PAC_CLI $false))
+$SkipEnsurePacCli = _getBooleanProperty ZF_BUILD_PP_SKIP_ENSURE_PAC_CLI $false
 
 # Synopsis: The oldest version of the Power Platform CLI that the build accepts. The build fails if the installed version is older.
 $PacCliMinimumVersion = property ZF_BUILD_PP_PAC_CLI_MINIMUM_VERSION "2.16.1"

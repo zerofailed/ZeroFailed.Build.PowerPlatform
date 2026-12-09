@@ -2,8 +2,10 @@
 # Copyright (c) Endjin Limited. All rights reserved.
 # </copyright>
 
+. $PSScriptRoot/properties.helpers.ps1
+
 # Synopsis: When true, the 'runSolutionChecker' task doesn't run. True by default, because the Solution Checker needs a sign-in to a tenant.
-$SkipSolutionChecker = [Convert]::ToBoolean((property ZF_BUILD_PP_SKIP_SOLUTION_CHECKER $true))
+$SkipSolutionChecker = _getBooleanProperty ZF_BUILD_PP_SKIP_SOLUTION_CHECKER $true
 
 # Synopsis: The URL or ID of the Dataverse environment that 'pac' uses to reach the Solution Checker. When empty, 'pac' uses the environment of the active authentication profile.
 $SolutionCheckerEnvironmentUrl = property ZF_BUILD_PP_SOLUTION_CHECKER_ENVIRONMENT_URL ""
