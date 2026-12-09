@@ -5,7 +5,7 @@
 
 A [ZeroFailed](https://github.com/zerofailed/ZeroFailed) extension that provides build features for Microsoft Power Platform and Dataverse solutions.
 
-> **Status:** under development. So far, the extension makes sure that the Power Platform CLI is available, sets solution versions from the build version, packs solutions into zip files, and writes their deployment settings templates and manifests. It can also sign in to Power Platform and run the Solution Checker. The project hasn't released a version yet.
+> **Status:** under development. So far, the extension makes sure that the Power Platform CLI is available, sets solution versions from the build version, packs solutions into zip files, and writes their deployment settings templates and manifests. It can also sign in to Power Platform, run the Solution Checker, and export solutions from an environment into source control. The project hasn't released a version yet.
 
 ## Overview
 
